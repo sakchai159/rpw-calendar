@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>ปฏิทินร่ำเปิง</title>
+<meta name="description" content="ปฏิทินดำเนินงาน โรงเรียนร่ำเปิงวิทยา">
+<meta name="theme-color" content="#1b1d22" id="tc">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ปฏิทินร่ำเปิง">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon-64.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<style>
+  html,body{margin:0;height:100%;background:#1b1d22;font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif;color:#fff}
+  #app{position:fixed;inset:env(safe-area-inset-top) 0 0 0;width:100%;height:calc(100% - env(safe-area-inset-top));border:0;background:#f4f3ef}
+  #splash{position:fixed;inset:0;display:grid;place-items:center;background:linear-gradient(135deg,#1e3a8a,#2563eb 55%,#0d9488);z-index:5;transition:opacity .4s}
+  #splash div{text-align:center}#splash img{width:112px;height:112px;border-radius:26px;box-shadow:0 14px 30px -10px #0009}
+  #splash p{margin:14px 0 0;font-size:18px;font-weight:600}#splash small{opacity:.8}
+  #bar{position:fixed;left:10px;right:10px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:9;display:none;gap:10px;align-items:center;padding:12px 14px;border-radius:16px;background:#111827f0;box-shadow:0 12px 30px -8px #000a}
+  #bar.on{display:flex}#bar span{flex:1}
+  #bar button{min-height:42px;border-radius:12px;border:0;padding:0 14px;font:inherit;font-weight:600;cursor:pointer}
+  #bar .go{background:#3b82f6;color:#fff}#bar .no{background:transparent;color:#cbd5e1}
+  #off{position:fixed;inset:auto 0 0 0;z-index:8;display:none;padding:10px;text-align:center;background:#b91c1c}
+</style>
+</head>
+<body>
+<div id="splash"><div><img src="icons/icon-512.png" alt=""><p>ปฏิทินร่ำเปิง</p><small>กำลังเปิด…</small></div></div>
+<iframe id="app" title="ปฏิทินดำเนินงาน โรงเรียนร่ำเปิงวิทยา" allow="clipboard-write"></iframe>
+<div id="bar" role="status"><span id="barTx"></span><button class="go" id="barGo"></button><button class="no" id="barNo" aria-label="ปิด">ไว้ทีหลัง</button></div>
+<div id="off">ไม่มีอินเทอร์เน็ต — แอปจะโหลดใหม่เมื่อกลับมาออนไลน์</div>
+<script>
+/* ===== ตั้งค่า: ลิงก์ระบบ (Apps Script /exec) ===== */
+var EXEC = 'https://script.google.com/macros/s/AKfycby79F9c-e5cBe5gabKcpqCvorDqB1DrrhWYmKlHBTUwTrTzfMqry_wNO91M0NUMpU43tA/exec';
+
+var ls = { get: function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { try { v ? localStorage.setItem(k, v) : localStorage.removeItem(k); } catch (e) {} } };
+var ua = navigator.userAgent;
+var OS = /iphone|ipad|ipod/i.test(ua) || (/macintosh/i.test(ua) && navigator.maxTouchPoints > 1) ? 'ios' : /android/i.test(ua) ? 'android' : 'pc';
+var standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+var notifOK = 'Notification' in window && 'serviceWorker' in navigator;
+var app = document.getElementById('app');
+app.src = EXEC;
+app.addEventListener('load', function () { var s = document.getElementById('splash'); s.style.opacity = 0; setTimeout(function () { s.remove(); }, 450); });
+setTimeout(function () { var s = document.getElementById('splash'); if (s) s.style.opacity = 0; }, 8000);
+
+var reg = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then(function (r) { reg = r; }).catch(function () {});
+
+function trusted(o) { return /^https:\/\/([a-z0-9-]+\.)*(googleusercontent\.com|script\.google\.com)$/.test(o); }
+function info() { return { type: 'rpw-shell', token: ls.get('rpw-token') || '', standalone: standalone, os: OS, notif: notifOK ? Notification.permission : 'unsupported' }; }
+var inner = null;
+window.addEventListener('message', function (e) {
+  if (!trusted(e.origin)) return;
+  var d = e.data || {};
+  if (d.type === 'rpw-hello') { inner = { w: e.source, o: e.origin }; e.source.postMessage(info(), e.origin); }
+  else if (d.type === 'rpw-token') ls.set('rpw-token', d.token || '');
+  else if (d.type === 'rpw-badge') {
+    var n = Math.max(0, Number(d.n) || 0);
+    document.title = (n ? '(' + n + ') ' : '') + 'ปฏิทินร่ำเปิง';
+    if ('setAppBadge' in navigator) { (n ? navigator.setAppBadge(n) : navigator.clearAppBadge()).catch(function () {}); }
+  }
+  else if (d.type === 'rpw-notify') {
+    if (notifOK && Notification.permission === 'granted' && reg) reg.showNotification(String(d.title || 'ปฏิทินร่ำเปิง').slice(0, 120), { body: String(d.body || '').slice(0, 300), icon: 'icons/icon-192.png', badge: 'icons/favicon-64.png', tag: 'rpw-new', renotify: true });
+  }
+  else if (d.type === 'rpw-theme' && /^#[0-9a-f]{6}$/i.test(d.color || '')) { document.getElementById('tc').content = d.color; document.body.style.background = d.color; }
+});
+
+/* แถบชวนติดตั้งและเปิดการแจ้งเตือน */
+var bar = document.getElementById('bar'), tx = document.getElementById('barTx'), go = document.getElementById('barGo');
+var later = function (k) { return Number(ls.get(k) || 0) > Date.now(); };
+var snooze = function (k) { ls.set(k, String(Date.now() + 3 * 864e5)); bar.classList.remove('on'); };
+var deferred = null;
+function show(text, btn, onGo, key) { tx.textContent = text; go.textContent = btn; go.onclick = onGo; document.getElementById('barNo').onclick = function () { snooze(key); }; bar.classList.add('on'); }
+window.addEventListener('beforeinstallprompt', function (e) {
+  e.preventDefault(); deferred = e;
+  if (!standalone && !later('rpw-snz-inst')) show('ติดตั้งแอปไว้บนหน้าจอ เปิดได้ในแตะเดียว', 'ติดตั้งแอป', function () { bar.classList.remove('on'); deferred.prompt(); deferred = null; }, 'rpw-snz-inst');
+});
+function notifBar() {
+  if (!notifOK || Notification.permission !== 'default' || later('rpw-snz-ntf')) return;
+  if (OS === 'ios' && !standalone) return;
+  show('รับการแจ้งเตือนเมื่อมีงานใหม่ที่มอบหมายให้ท่าน', 'เปิดการแจ้งเตือน', function () {
+    bar.classList.remove('on');
+    Notification.requestPermission().then(function (p) { if (inner) inner.w.postMessage(info(), inner.o); if (p === 'granted' && reg) reg.showNotification('เปิดการแจ้งเตือนแล้ว', { body: 'ท่านจะได้รับข้อความเมื่อมีงานใหม่', icon: 'icons/icon-192.png' }); });
+  }, 'rpw-snz-ntf');
+}
+setTimeout(function () {
+  if (OS === 'ios' && !standalone && !later('rpw-snz-ios')) show('ติดตั้งแอป: แตะปุ่มแชร์ ⬆︎ ใน Safari แล้วเลือก “เพิ่มไปยังหน้าจอโฮม”', 'เข้าใจแล้ว', function () { snooze('rpw-snz-ios'); }, 'rpw-snz-ios');
+  else if (!bar.classList.contains('on')) notifBar();
+}, 4000);
+var off = document.getElementById('off');
+addEventListener('offline', function () { off.style.display = 'block'; });
+addEventListener('online', function () { off.style.display = 'none'; app.src = EXEC; });
+</script>
+</body>
+</html>
